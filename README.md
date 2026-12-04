@@ -25,6 +25,15 @@ Depois abra <http://localhost:8000> e escolha ou arraste um PDF para a janela.
 
 Também funciona hospedado como site estático (por exemplo, GitHub Pages): basta publicar a pasta como está.
 
+## Instalar como app e usar offline
+
+Aberto pelo endereço publicado (https), o app pode ser instalado e passa a abrir sem internet depois da primeira visita:
+
+- **Chrome ou Edge**: ícone de instalar na barra de endereço, ou menu ⋮ → *Instalar Editor de PDF*.
+- **Safari (macOS Sonoma ou mais novo)**: *Arquivo → Adicionar ao Dock*.
+
+Para atualizar o app depois de mudar arquivos, aumente o número de `CACHE` em `sw.js`.
+
 ## Salvando
 
 - **Chrome, Edge e outros navegadores baseados em Chromium**: **Salvar** grava no próprio arquivo, depois de uma confirmação, e **Salvar como…** deixa escolher o nome e a pasta. O navegador pede permissão para o arquivo escolhido.
