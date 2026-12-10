@@ -74,13 +74,14 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
 .nbtn.open{outline:2px solid var(--accent)}
 .ncard{position:absolute;z-index:4;box-sizing:border-box;min-width:130px;min-height:64px;max-width:calc(100% - 16px);background:#fffdf5;color:#111;border:1px solid #d6d3c4;border-left-width:5px;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.28);overflow:visible}
 .ncard .nbd{display:flex;flex-direction:column;height:100%;max-height:inherit;overflow:hidden;border-radius:4px}
-.ncard .rz{position:absolute;z-index:2;touch-action:none}
-.ncard .rz[data-d=n],.ncard .rz[data-d=s]{left:8px;right:8px;height:8px;cursor:ns-resize}
-.ncard .rz[data-d=w],.ncard .rz[data-d=e]{top:8px;bottom:8px;width:8px;cursor:ew-resize}
-.ncard .rz[data-d=n]{top:-4px}.ncard .rz[data-d=s]{bottom:-4px}.ncard .rz[data-d=w]{left:-6px}.ncard .rz[data-d=e]{right:-4px}
-.ncard .rz[data-d=nw],.ncard .rz[data-d=ne],.ncard .rz[data-d=sw],.ncard .rz[data-d=se]{width:14px;height:14px}
-.ncard .rz[data-d=nw]{left:-6px;top:-4px;cursor:nwse-resize}.ncard .rz[data-d=ne]{right:-4px;top:-4px;cursor:nesw-resize}
-.ncard .rz[data-d=sw]{left:-6px;bottom:-4px;cursor:nesw-resize}.ncard .rz[data-d=se]{right:-4px;bottom:-4px;cursor:nwse-resize}
+.ncard .rz{position:absolute;z-index:2;touch-action:none;border-radius:4px;transition:background .1s}
+.ncard .rz:hover{background:rgba(36,87,214,.28)}
+.ncard .rz[data-d=n],.ncard .rz[data-d=s]{left:10px;right:10px;height:12px;cursor:ns-resize}
+.ncard .rz[data-d=w],.ncard .rz[data-d=e]{top:10px;bottom:10px;width:12px;cursor:ew-resize}
+.ncard .rz[data-d=n]{top:-8px}.ncard .rz[data-d=s]{bottom:-8px}.ncard .rz[data-d=w]{left:-10px}.ncard .rz[data-d=e]{right:-8px}
+.ncard .rz[data-d=nw],.ncard .rz[data-d=ne],.ncard .rz[data-d=sw],.ncard .rz[data-d=se]{width:18px;height:18px}
+.ncard .rz[data-d=nw]{left:-10px;top:-8px;cursor:nwse-resize}.ncard .rz[data-d=ne]{right:-8px;top:-8px;cursor:nesw-resize}
+.ncard .rz[data-d=sw]{left:-10px;bottom:-8px;cursor:nesw-resize}.ncard .rz[data-d=se]{right:-8px;bottom:-8px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 55%,#2457d6 55%,#2457d6 62%,transparent 62%,transparent 72%,#2457d6 72%,#2457d6 79%,transparent 79%)}
 .ncard .nh{cursor:move}
 .ncard .nh{flex:none;display:flex;gap:4px;align-items:center;justify-content:flex-end;padding:3px 6px;background:#f1eedd;border-bottom:1px solid #d6d3c4;font:12px/1 system-ui,sans-serif;color:#555}
 .ncard .nh button{min-width:26px;height:22px;padding:0 6px;border:1px solid #cfcab2;border-radius:4px;background:#fff;color:#222;font:600 12px/1 system-ui,sans-serif;cursor:pointer}
@@ -412,7 +413,7 @@ function syncNotes(el,p){
       var left=x+(cu?cu.x*s:0),top=y+(cu?cu.y*s:28);
       left=Math.max(4,Math.min(left,v.width-w-4));
       c.style.width=w+'px';c.style.left=left+'px';c.style.top=top+'px';c.style.borderLeftColor=a.color;
-      if(h)c.style.height=h+'px';else c.style.maxHeight=Math.max(120,Math.min(520,v.height-16))+'px';
+      if(h)c.style.height=h+'px';else c.style.maxHeight=Math.max(120,Math.min(520,v.height-16,Math.round($('#scroll').clientHeight*.7)))+'px';
       var bd0=document.createElement('div');bd0.className='nbd';
       var hd=document.createElement('div');hd.className='nh';hd.title='Arraste para mover a caixa';
       function mk(txt,title,fn){var bt=document.createElement('button');bt.type='button';bt.textContent=txt;bt.title=title;bt.onclick=function(e){e.stopPropagation();fn()};bt.addEventListener('pointerdown',function(e){e.stopPropagation()});hd.appendChild(bt)}
@@ -432,16 +433,14 @@ function syncNotes(el,p){
         try{t.setPointerCapture(e.pointerId)}catch(x){}
         function mvf(ev){
           var dx=ev.clientX-p0[0],dy=ev.clientY-p0[1],L=r0.l,T=r0.t,W=r0.w,H=r0.h;
-          if(dir==='move'){L=r0.l+dx;T=r0.t+dy}
+          if(dir==='move'){L=Math.max(0,Math.min(r0.l+dx,v.width-W));T=Math.max(0,Math.min(r0.t+dy,v.height-H))}
           else{
-            if(dir.indexOf('e')>=0)W=r0.w+dx;
-            if(dir.indexOf('s')>=0)H=r0.h+dy;
-            if(dir.indexOf('w')>=0){W=r0.w-dx;L=r0.l+dx}
-            if(dir.indexOf('n')>=0){H=r0.h-dy;T=r0.t+dy}
-            if(W<MINW){if(dir.indexOf('w')>=0)L=r0.l+r0.w-MINW;W=MINW}
-            if(H<MINH){if(dir.indexOf('n')>=0)T=r0.t+r0.h-MINH;H=MINH}
+            var R=r0.l+r0.w,B=r0.t+r0.h;
+            if(dir.indexOf('e')>=0)W=Math.max(MINW,Math.min(r0.w+dx,v.width-r0.l));
+            if(dir.indexOf('s')>=0)H=Math.max(MINH,Math.min(r0.h+dy,v.height-r0.t));
+            if(dir.indexOf('w')>=0){L=Math.max(0,Math.min(r0.l+dx,R-MINW));W=R-L}
+            if(dir.indexOf('n')>=0){T=Math.max(0,Math.min(r0.t+dy,B-MINH));H=B-T}
           }
-          L=Math.max(0,Math.min(L,v.width-W));T=Math.max(0,Math.min(T,v.height-H));
           c.style.left=L+'px';c.style.top=T+'px';
           if(dir!=='move'){c.style.width=W+'px';c.style.height=H+'px';c.style.maxHeight='none'}
           ch=true;
