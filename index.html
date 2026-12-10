@@ -554,6 +554,21 @@ $('#btnAdd').onclick=function(){$('#fileAdd').click()};
 $('#fileOpen').onchange=function(e){var f=[].slice.call(e.target.files);e.target.value='';if(f.length)addFiles(f,false)};
 $('#fileAdd').onchange=function(e){var f=[].slice.call(e.target.files);e.target.value='';if(f.length)addFiles(f,true)};
 
+/* caixas de texto escondidas ficam gravadas dentro do PDF (campo EdPdfBoxes) e voltam como botões ao reabrir */
+async function restoreBoxes(pdf,d){
+  try{
+    var md=await pdf.getMetadata(),raw=md&&md.info&&md.info.Custom&&md.info.Custom.EdPdfBoxes;
+    if(!raw)return 0;
+    var data=JSON.parse(raw),n=0;
+    S.pages.forEach(function(p){
+      if(p.d!==d)return;
+      (data.p&&data.p[p.i]||[]).forEach(function(b){
+        p.annots.push({t:'text',x:b.x,y:b.y,s:b.s,size:b.size,color:b.color,rot:total(p),bw:b.bw,cu:b.cu,cfs:b.cfs,hide:true});n++;
+      });
+    });
+    return n;
+  }catch(e){console.error(e);return 0}
+}
 async function addFiles(files,append,handle){
   var fresh=!append||!S.docs.length;
   for(var k=0;k<files.length;k++){
@@ -568,6 +583,7 @@ async function addFiles(files,append,handle){
       else{pushUndo()}
       var d=S.docs.length;S.docs.push({bytes:bytes,proxies:proxies});
       proxies.forEach(function(_,i){S.pages.push({d:d,i:i,rot:0,annots:[]})});
+      await restoreBoxes(pdf,d);
       $('#fname').textContent=S.name+' · '+S.pages.length+' pág.';
       var sv=null;
       if(d===0){sv=loadPos(posKey());if(sv&&sv.p>0&&sv.p<S.pages.length)S.cur=sv.p;else sv=sv&&{z:sv.z,p:0};if(sv&&sv.z)S.zoom=sv.z}
@@ -1125,8 +1141,16 @@ async function build(){
     var cp=await out.copyPages(src,uniq);
     copied[d]={};uniq.forEach(function(i,k){copied[d][i]=cp[k]});
   }
-  S.pages.forEach(function(p){
-    var page=copied[p.d][p.i];page.setRotation(L.degrees(total(p)));out.addPage(page);
+  var boxMap={},boxN=0;
+  /* tira as notas de caixas escondidas gravadas antes: elas são recriadas abaixo, a partir das caixas atuais */
+  function stripBoxNotes(page){
+    var an=page.node.Annots();if(!an)return;
+    var keep=[];for(var q=0;q<an.size();q++){var ref=an.get(q),dd=out.context.lookup(ref);if(dd&&dd.get&&dd.get(L.PDFName.of('EdBox')))continue;keep.push(ref)}
+    if(keep.length!==an.size())page.node.set(L.PDFName.of('Annots'),out.context.obj(keep));
+  }
+  S.pages.forEach(function(p,pidx){
+    var page=copied[p.d][p.i];if(!page._stripped){stripBoxNotes(page);page._stripped=true}
+    page.setRotation(L.degrees(total(p)));out.addPage(page);
     var s=1;
     /* grifos: sem sobreposição, para a cor não escurecer onde dois retângulos se encontram */
     flatHl(p.annots).forEach(function(r){var hc=rgb(r.color);page.drawRectangle({x:r.x,y:r.y,width:r.w,height:r.h,color:L.rgb(hc[0]/255,hc[1]/255,hc[2]/255),blendMode:L.BlendMode.Multiply})});
@@ -1137,8 +1161,9 @@ async function build(){
         /* texto escondido vira uma nota (anotação do PDF): o texto não fica na página, só no balão da nota */
         var top=a.y+a.size*.93,cn=a.color?rgb(a.color):[17,24,39];
         var nref=out.context.register(out.context.obj({Type:'Annot',Subtype:'Text',Rect:[a.x,top-18,a.x+18,top],
-          Contents:L.PDFHexString.fromText(a.s),T:L.PDFHexString.fromText('Nota'),Name:'Note',C:[cn[0]/255,cn[1]/255,cn[2]/255],F:4,Open:false}));
+          Contents:L.PDFHexString.fromText(a.s),T:L.PDFHexString.fromText('Nota'),Name:'Note',EdBox:true,C:[cn[0]/255,cn[1]/255,cn[2]/255],F:4,Open:false}));
         page.node.addAnnot(nref);
+        (boxMap[pidx]=boxMap[pidx]||[]).push({x:a.x,y:a.y,s:a.s,size:a.size,color:a.color,bw:a.bw,cu:a.cu,cfs:a.cfs});boxN++;
       }else if(a.t==='text'){
         var th=a.rot*Math.PI/180,lh=a.size*1.2;
         lines(a).forEach(function(ln,i){
@@ -1156,6 +1181,10 @@ async function build(){
       }
     });
   });
+  if(boxN){
+    var info=out.context.lookup(out.context.trailerInfo.Info);
+    if(info&&info.set)info.set(L.PDFName.of('EdPdfBoxes'),L.PDFHexString.fromText(JSON.stringify({v:1,p:boxMap})));
+  }
   return out.save();
 }
 var saving=false,okOverwrite=false;
@@ -1166,6 +1195,7 @@ async function rebase(bytes){
   var c=Math.min(S.cur,proxies.length-1);
   S.docs=[{bytes:bytes,proxies:proxies}];
   S.pages=proxies.map(function(_,i){return {d:0,i:i,rot:0,annots:[]}});
+  await restoreBoxes(pdf,0);
   S.undo=[];S.redo=[];S.dirty=false;S.sel=null;S.cur=c;
   $('#fname').textContent=S.name+' · '+S.pages.length+' pág.';
   buildAll();syncBtns();goPage(c);
