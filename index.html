@@ -103,6 +103,17 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
 #drop p{margin:0;color:var(--muted);text-wrap:balance}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(20px,env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;box-shadow:var(--shadow);z-index:20;max-width:90vw}
 .tip{color:var(--muted);font-size:12px}
+#recpop{position:fixed;z-index:40;display:none;width:min(360px,calc(100vw - 16px));max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:6px}
+.reclist h3{margin:8px 8px 4px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.reclist .ri{display:flex;align-items:center;gap:4px;border-radius:6px}
+.reclist .ri:hover{background:var(--accent-soft)}
+.reclist .ro{flex:1;min-width:0;text-align:left;background:none;border:0;color:var(--fg);font:inherit;padding:7px 8px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.reclist .ro b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reclist .ro small{color:var(--muted);font-size:11px}
+.reclist .rx{background:none;border:0;color:var(--muted);cursor:pointer;padding:6px 8px;font-size:13px;border-radius:6px}
+.reclist .rx:hover{color:var(--fg)}
+.reclist .none{margin:8px;color:var(--muted);font-size:13px}
+#recEmpty{width:100%;text-align:left;margin-top:4px}
 #dlg{position:fixed;inset:0;background:rgba(10,14,25,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:30}
 .dlgin{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:18px;width:min(560px,100%);display:flex;flex-direction:column;gap:12px}
 .dlgin p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
@@ -128,6 +139,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
     <span class="fname" id="fname">Nenhum arquivo aberto</span>
     <span class="sp"></span>
     <button id="btnOpen" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2z"/></svg>Abrir</button>
+    <button id="btnRecent" type="button" title="Abrir um PDF recente ou dos mais usados" aria-haspopup="true" aria-expanded="false" hidden>Recentes</button>
     <button id="btnAdd" type="button" disabled title="Acrescenta as páginas de outro PDF ao final"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Juntar PDF</button>
     <button id="btnClose" type="button" disabled title="Fecha o arquivo sem salvar (descarta as alterações)">Fechar</button>
     <button id="btnSaveAs" type="button" disabled title="Salvar com outro nome ou em outra pasta (⇧⌘S)">Salvar como…</button>
@@ -193,6 +205,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
           <h1>Arraste um PDF para cá</h1>
           <p>Ou escolha um arquivo do seu computador. Tudo acontece neste computador; o arquivo não é enviado a lugar nenhum.</p>
           <button id="btnOpen2" class="primary" type="button">Escolher PDF</button>
+          <div id="recEmpty" class="reclist" hidden></div>
           <p class="tip">Busque palavras (⌘F), escreva texto, realce, desenhe, cubra trechos, gire, reordene, exclua e junte páginas. Depois use Salvar ou Salvar como.</p>
         </div>
       </div>
@@ -653,6 +666,81 @@ function guard(){
   armed=false;return true;
 }
 /* fecha o arquivo sem salvar; com alterações pendentes pede um segundo clique */
+/* ---------- recentes e mais usados (guarda o atalho do arquivo no navegador) ---------- */
+var RDB=null,recPop=document.createElement('div');recPop.id='recpop';recPop.className='reclist';document.body.appendChild(recPop);
+function rdb(){return new Promise(function(res){
+  if(RDB)return res(RDB);if(!window.indexedDB)return res(null);
+  try{var rq=indexedDB.open('edpdf',1);rq.onupgradeneeded=function(){rq.result.createObjectStore('recent',{keyPath:'id',autoIncrement:true})};rq.onsuccess=function(){RDB=rq.result;res(RDB)};rq.onerror=function(){res(null)}}catch(e){res(null)}
+})}
+function rtx(mode,fn){return rdb().then(function(db){return new Promise(function(res){if(!db)return res(null);try{var t=db.transaction('recent',mode),st=t.objectStore('recent'),r=fn(st);t.oncomplete=function(){res(r&&r.result!==undefined?r.result:true)};t.onerror=t.onabort=function(){res(null)}}catch(e){res(null)}})})}
+function rall(){return rtx('readonly',function(st){return st.getAll()}).then(function(x){return Array.isArray(x)?x:[]})}
+function rput(v){return rtx('readwrite',function(st){return st.put(v)})}
+function rdel(id){return rtx('readwrite',function(st){return st.delete(id)})}
+async function recordRecent(h){
+  try{
+    var list=await rall();
+    for(var i=0;i<list.length;i++){
+      try{if(await list[i].handle.isSameEntry(h)){list[i].count=(list[i].count||1)+1;list[i].last=Date.now();list[i].name=h.name;list[i].handle=h;await rput(list[i]);return}}catch(e){}
+    }
+    await rput({name:h.name,handle:h,count:1,last:Date.now()});
+    if(list.length>=40){list.sort(function(a,b){return a.last-b.last});await rdel(list[0].id)}
+  }catch(e){}
+}
+function ago(t){var m=Math.round((Date.now()-t)/60000);if(m<1)return 'agora';if(m<60)return 'há '+m+' min';var h=Math.round(m/60);if(h<24)return 'há '+h+' h';var d=Math.round(h/24);return d===1?'ontem':'há '+d+' dias'}
+function recSection(host,title,items,meta){
+  var h=document.createElement('h3');h.textContent=title;host.appendChild(h);
+  items.forEach(function(e){
+    var row=document.createElement('div');row.className='ri';
+    var o=document.createElement('button');o.type='button';o.className='ro';o.title=e.name;
+    var b=document.createElement('b');b.textContent=e.name;var sm=document.createElement('small');sm.textContent=meta(e);
+    o.appendChild(b);o.appendChild(sm);o.onclick=function(){openRecent(e)};
+    var x=document.createElement('button');x.type='button';x.className='rx';x.textContent='✕';x.title='Tirar da lista';x.setAttribute('aria-label','Tirar da lista');
+    x.onclick=function(ev){ev.stopPropagation();rdel(e.id).then(refreshRecent)};
+    row.appendChild(o);row.appendChild(x);host.appendChild(row);
+  });
+}
+function fillRecent(host,list){
+  host.textContent='';
+  if(!list.length){var n=document.createElement('div');n.className='none';n.textContent='Nenhum arquivo recente ainda. Abra um PDF e ele aparece aqui.';host.appendChild(n);return}
+  var rec=list.slice().sort(function(a,b){return b.last-a.last}).slice(0,8);
+  recSection(host,'Recentes',rec,function(e){return ago(e.last)});
+  var top=list.filter(function(e){return (e.count||1)>=2}).sort(function(a,b){return (b.count||1)-(a.count||1)||b.last-a.last}).slice(0,5);
+  if(top.length)recSection(host,'Mais usados',top,function(e){return e.count+' aberturas'});
+}
+async function refreshRecent(){
+  if(!window.showOpenFilePicker||!window.indexedDB)return;
+  var list=await rall();
+  if(recPop.style.display==='block')fillRecent(recPop,list);
+  var em=$('#recEmpty');if(em){em.hidden=!list.length||S.pages.length>0;if(!em.hidden)fillRecent(em,list)}
+}
+async function openRecent(e){
+  recPop.style.display='none';$('#btnRecent').setAttribute('aria-expanded','false');
+  if(!guard())return;
+  try{
+    var h=e.handle;
+    if(h.queryPermission&&(await h.queryPermission({mode:'read'}))!=='granted'){
+      if((await h.requestPermission({mode:'read'}))!=='granted'){toast('Sem permissão para abrir '+e.name+'.');return}
+    }
+    var f=await h.getFile();await addFiles([f],false,h);
+  }catch(err){
+    if(err&&(err.name==='NotFoundError'||err.name==='NotReadableError')){toast(e.name+' não foi encontrado (foi movido ou apagado). Tirei da lista.',5000);rdel(e.id).then(refreshRecent)}
+    else{toast('Não consegui abrir '+e.name+'.');console.error(err)}
+  }
+}
+if(window.showOpenFilePicker&&window.indexedDB){
+  var br=$('#btnRecent');br.hidden=false;
+  br.onclick=async function(ev){
+    ev.stopPropagation();
+    if(recPop.style.display==='block'){recPop.style.display='none';br.setAttribute('aria-expanded','false');return}
+    fillRecent(recPop,await rall());
+    var r=br.getBoundingClientRect();recPop.style.display='block';
+    recPop.style.left=Math.max(8,Math.min(innerWidth-recPop.offsetWidth-8,r.left))+'px';recPop.style.top=(r.bottom+6)+'px';
+    br.setAttribute('aria-expanded','true');
+  };
+  document.addEventListener('pointerdown',function(e){if(recPop.style.display==='block'&&!recPop.contains(e.target)&&e.target!==br){recPop.style.display='none';br.setAttribute('aria-expanded','false')}});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&recPop.style.display==='block'){recPop.style.display='none';br.setAttribute('aria-expanded','false')}});
+  refreshRecent();
+}
 function closeDoc(){
   if(!S.pages.length)return;
   if(S.dirty&&!armed){armed=true;toast('Há alterações não salvas. Clique em Fechar de novo para descartá-las.',4000);setTimeout(function(){armed=false},4000);return}
@@ -660,7 +748,7 @@ function closeDoc(){
   S.docs=[];S.pages=[];Q.hits=[];Q.idx=-1;Q.sig=null;S.undo=[];S.redo=[];S.dirty=false;S.cur=0;S.sel=null;S.handle=null;S.name='documento.pdf';okOverwrite=false;
   $('#q').value='';hidePop();
   $('#fname').textContent='Nenhum arquivo aberto';
-  buildAll();syncBtns();
+  buildAll();syncBtns();refreshRecent();
   toast('Arquivo fechado sem salvar.',2500);
 }
 $('#btnClose').onclick=closeDoc;
@@ -714,6 +802,7 @@ async function addFiles(files,append,handle){
       if(d===0){sv=loadPos(posKey());if(sv&&sv.p>0&&sv.p<S.pages.length)S.cur=sv.p;else sv=sv&&{z:sv.z,p:0};if(sv&&sv.z)S.zoom=sv.z}
       buildAll();syncBtns();
       if(d===0&&!(sv&&sv.z))fitWidth(true);else goPage(S.cur);
+      if(d===0&&handle)recordRecent(handle).then(refreshRecent);
       toast(d===0&&S.cur>0?f.name+' aberto na página '+(S.cur+1)+', onde você parou.':f.name+' aberto.');
     }catch(err){
       toast(err&&err.name==='PasswordException'?'Este PDF tem senha e não pôde ser aberto.':'Não consegui abrir '+f.name+'.');
