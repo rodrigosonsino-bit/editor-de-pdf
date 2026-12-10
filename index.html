@@ -128,6 +128,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
     <span class="sp"></span>
     <button id="btnOpen" type="button"><svg class="i" viewBox="0 0 24 24"><path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2z"/></svg>Abrir</button>
     <button id="btnAdd" type="button" disabled title="Acrescenta as páginas de outro PDF ao final"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Juntar PDF</button>
+    <button id="btnClose" type="button" disabled title="Fecha o arquivo sem salvar (descarta as alterações)">Fechar</button>
     <button id="btnSaveAs" type="button" disabled title="Salvar com outro nome ou em outra pasta (⇧⌘S)">Salvar como…</button>
     <button id="btnSave" class="primary" type="button" disabled title="Salvar (⌘S)"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Salvar</button>
     <input id="fileOpen" type="file" accept="application/pdf,.pdf" hidden>
@@ -565,7 +566,7 @@ $('#btnUndo').onclick=undo;$('#btnRedo').onclick=redo;
 function syncBtns(){
   var has=S.pages.length>0;
   $('#btnUndo').disabled=!S.undo.length;$('#btnRedo').disabled=!S.redo.length;
-  $('#btnAdd').disabled=!has;$('#btnSave').disabled=!has;$('#btnSaveAs').disabled=!has;
+  $('#btnAdd').disabled=!has;$('#btnClose').disabled=!has;$('#btnSave').disabled=!has;$('#btnSaveAs').disabled=!has;
   $('#pageops').querySelectorAll('button').forEach(function(b){b.disabled=!has});
   $('#empty').hidden=has;
   $('#q').disabled=!has;
@@ -598,6 +599,18 @@ function guard(){
   if(S.dirty&&!armed){armed=true;toast('Há alterações não salvas. Repita a ação para descartá-las.',4000);setTimeout(function(){armed=false},4000);return false}
   armed=false;return true;
 }
+/* fecha o arquivo sem salvar; com alterações pendentes pede um segundo clique */
+function closeDoc(){
+  if(!S.pages.length)return;
+  if(S.dirty&&!armed){armed=true;toast('Há alterações não salvas. Clique em Fechar de novo para descartá-las.',4000);setTimeout(function(){armed=false},4000);return}
+  armed=false;
+  S.docs=[];S.pages=[];Q.hits=[];Q.idx=-1;Q.sig=null;S.undo=[];S.redo=[];S.dirty=false;S.cur=0;S.sel=null;S.handle=null;S.name='documento.pdf';okOverwrite=false;
+  $('#q').value='';hidePop();
+  $('#fname').textContent='Nenhum arquivo aberto';
+  buildAll();syncBtns();
+  toast('Arquivo fechado sem salvar.',2500);
+}
+$('#btnClose').onclick=closeDoc;
 async function pickOpen(){
   if(!guard())return;
   if(window.showOpenFilePicker){
