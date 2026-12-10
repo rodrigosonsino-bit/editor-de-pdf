@@ -68,6 +68,13 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
 .page{position:relative;background:#fff;box-shadow:var(--shadow);flex:none}
 .page canvas{position:absolute;left:0;top:0;display:block}
 .page canvas.hlc{mix-blend-mode:multiply;pointer-events:none}
+.nbtn{position:absolute;z-index:3;width:22px;height:22px;padding:0;border:2px solid #fff;border-radius:6px;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.nbtn svg{width:14px;height:14px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round}
+.nbtn.sel{box-shadow:0 0 0 2px var(--accent),0 1px 4px rgba(0,0,0,.45)}
+.nbtn.open{outline:2px solid var(--accent)}
+.ncard{position:absolute;z-index:4;box-sizing:border-box;padding:8px 10px;background:#fffdf5;color:#111;border:1px solid #d6d3c4;border-left-width:5px;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.28);white-space:pre-wrap;word-break:break-word;cursor:pointer;font-family:'EditorFont',Helvetica,Arial,sans-serif;line-height:1.3}
+[data-tool="erase"] .nbtn,[data-tool="erase"] .ncard{pointer-events:none}
+#btnHide{display:none}[data-tool="text"] #btnHide{display:inline-flex}
 .page textarea{position:absolute;margin:0;padding:0;border:1px dashed var(--accent);background:rgba(255,255,255,.85);resize:none;overflow:hidden;font-family:'EditorFont',Helvetica,Arial,sans-serif;line-height:1.2;outline:none;min-width:100px;white-space:pre}
 #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px}
 #drop{max-width:440px;width:100%;border:2px dashed var(--muted);border-radius:12px;padding:36px 24px;text-align:center;background:var(--panel);display:flex;flex-direction:column;gap:12px;align-items:center}
@@ -120,6 +127,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
       <button id="szUp" class="icon" type="button" title="Aumentar texto (+)" aria-label="Aumentar texto">A+</button>
       <span class="lbl">Traço</span>
       <select id="pw" aria-label="Espessura do traço"><option value="1">fino</option><option value="2" selected>médio</option><option value="4">grosso</option></select>
+      <button id="btnHide" type="button" title="Esconde o texto selecionado atrás de um botão; clique no botão para ler">Esconder em botão</button>
     </div>
     <div class="sep"></div>
     <div class="grp">
@@ -336,7 +344,43 @@ function flatHl(list){
   return m.map(function(r){return {x:r.x0,y:r.y0,w:r.x1-r.x0,h:r.y1-r.y0,color:r.c}});
 }
 function paintSw(){hsw.querySelectorAll('.sw').forEach(function(b){b.classList.toggle('on',b.dataset.c===S.hl)});sw.querySelectorAll('.sw').forEach(function(b){b.classList.toggle('on',b.dataset.c===S.color)})}
-function redrawAll(){els.forEach(drawOverlay)}
+function redrawAll(){els.forEach(drawOverlay);updateHideBtn()}
+function updateHideBtn(){var b=$('#btnHide');if(b)b.textContent=S.sel&&S.sel.hide?'Mostrar texto':'Esconder em botão'}
+$('#btnHide').onclick=function(){
+  if(!S.sel||S.sel.t!=='text'){toast('Clique numa caixa de texto para selecioná-la e use este botão.',4000);return}
+  pushUndo();S.sel.hide=!S.sel.hide;S.sel.open=false;redrawAll();
+};
+/* texto escondido: vira um botão sobre a página; clicar nele abre o texto */
+function syncNotes(el,p){
+  (el._nb||[]).forEach(function(n){n.remove()});el._nb=[];
+  var s=sc(),v=el._v;
+  p.annots.forEach(function(a){
+    if(a.t!=='text'||!a.hide)return;
+    var P=v.convertToViewportPoint(a.x,a.y),x=P[0],y=P[1]-a.size*s*.93;
+    var b=document.createElement('button');b.type='button';
+    b.className='nbtn'+(a.open?' open':'')+(S.sel===a?' sel':'');
+    b.style.left=x+'px';b.style.top=y+'px';b.style.background=a.color;
+    b.title='Texto escondido: clique para ler';b.setAttribute('aria-label','Mostrar texto escondido');
+    b.innerHTML='<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>';
+    b.addEventListener('pointerdown',function(e){e.stopPropagation()});
+    b.onclick=function(e){e.stopPropagation();if(S.tool==='text')S.sel=a;a.open=!a.open;redrawAll()};
+    el.appendChild(b);el._nb.push(b);
+    if(a.open){
+      var c=document.createElement('div');c.className='ncard';
+      var w=Math.min(340,v.width-16);
+      c.style.width=w+'px';c.style.left=Math.max(8,Math.min(x,v.width-w-8))+'px';c.style.top=(y+28)+'px';
+      c.style.fontSize=Math.max(12,a.size*s)+'px';c.style.borderLeftColor=a.color;c.textContent=a.s;
+      c.addEventListener('pointerdown',function(e){e.stopPropagation()});
+      c.onclick=function(e){e.stopPropagation();a.open=false;redrawAll()};
+      el.appendChild(c);el._nb.push(c);
+    }
+  });
+}
+document.addEventListener('pointerdown',function(e){
+  if(e.target.closest&&e.target.closest('.nbtn,.ncard'))return;
+  var any=false;S.pages.forEach(function(p){p.annots.forEach(function(a){if(a.open){a.open=false;any=true}})});
+  if(any)redrawAll();
+});
 $('#fsize').onchange=function(e){S.size=+e.target.value;if(S.sel){pushUndo();S.sel.size=S.size;redrawAll()}};
 var STEPS=[6,8,10,12,14,16,18,24,30,36,48,72,96];
 function stepSize(dir){
@@ -529,6 +573,7 @@ function textMetrics(a,s){
 }
 function drawAnnot(ctx,a,el,p){
   var v=el._v,s=sc(),A,B;
+  if(a.t==='text'&&a.hide)return;
   if(a.t==='text'){
     A=v.convertToViewportPoint(a.x,a.y);
     ctx.save();ctx.translate(A[0],A[1]);ctx.rotate(((total(p)-a.rot)%360)*Math.PI/180);
@@ -557,7 +602,8 @@ function drawOverlay(el){
   drawHits(ctx,el,p);
   p.annots.forEach(function(a){if(!a.hidden)drawAnnot(a.t==='hl'?hctx:ctx,a,el,p)});
   if(draft&&draft.n===n)drawAnnot(draft.a.t==='hl'?hctx:ctx,draft.a,el,p);
-  if(S.tool==='text'&&S.sel&&!S.sel.hidden&&p.annots.indexOf(S.sel)>=0){
+  syncNotes(el,p);
+  if(S.tool==='text'&&S.sel&&!S.sel.hidden&&!S.sel.hide&&p.annots.indexOf(S.sel)>=0){
     var f=selFrame(S.sel,el,p);
     ctx.save();ctx.translate(f.A[0],f.A[1]);ctx.rotate(f.d);
     ctx.strokeStyle='#2457d6';ctx.lineWidth=1.2;ctx.setLineDash([4,3]);ctx.strokeRect(-4,f.oy-4,f.w+8,f.h+8);
@@ -581,6 +627,10 @@ function hit(a,el,p,x,y){
       if(Math.hypot(x-(u[0]+t*dx),y-(u[1]+t*dy))<=pad+a.w*s)return true;
     }
     return false;
+  }
+  if(a.t==='text'&&a.hide){
+    var H=v.convertToViewportPoint(a.x,a.y),hy=H[1]-a.size*s*.93;
+    return x>=H[0]-pad&&x<=H[0]+22+pad&&y>=hy-pad&&y<=hy+22+pad;
   }
   if(a.t==='text'){
     var A=v.convertToViewportPoint(a.x,a.y),m=textMetrics(a,s),d=((total(p)-a.rot)%360)*Math.PI/180;
@@ -952,7 +1002,13 @@ async function build(){
     p.annots.forEach(function(a){
       if(a.t==='hl')return;
       var c=a.color?rgb(a.color):[0,0,0],col=L.rgb(c[0]/255,c[1]/255,c[2]/255);
-      if(a.t==='text'){
+      if(a.t==='text'&&a.hide){
+        /* texto escondido vira uma nota (anotação do PDF): o texto não fica na página, só no balão da nota */
+        var top=a.y+a.size*.93,cn=a.color?rgb(a.color):[17,24,39];
+        var nref=out.context.register(out.context.obj({Type:'Annot',Subtype:'Text',Rect:[a.x,top-18,a.x+18,top],
+          Contents:L.PDFHexString.fromText(a.s),T:L.PDFHexString.fromText('Nota'),Name:'Note',C:[cn[0]/255,cn[1]/255,cn[2]/255],F:4,Open:false}));
+        page.node.addAnnot(nref);
+      }else if(a.t==='text'){
         var th=a.rot*Math.PI/180,lh=a.size*1.2;
         lines(a).forEach(function(ln,i){
           var tx=clean(font,ln);if(!tx)return;
