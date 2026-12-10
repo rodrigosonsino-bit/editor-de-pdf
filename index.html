@@ -53,6 +53,9 @@ select{font:inherit;background:var(--panel2);color:var(--fg);border:1px solid va
 #hlsw{display:none}[data-tool="hl"] #hlsw{display:flex}
 #hlpop{position:fixed;z-index:30;display:none;gap:6px;align-items:center;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.2)}
 #hlpop .sw{cursor:pointer}
+#hlpop .nohl{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--muted,#888);font:12px/1 system-ui;padding:0;display:none}
+#hlpop[data-mode=card] .nohl{display:inline-block}
+.ncard .nb .hlt{color:inherit;border-radius:2px}
 .textLayer ::selection{background:rgba(36,87,214,.35);color:transparent}
 #pgn{width:48px;font:inherit;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 6px;text-align:center}
 main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
@@ -300,7 +303,8 @@ COLORS.forEach(function(c){
 });
 var hsw=$('#hlswatches'),pop=document.createElement('div');pop.id='hlpop';pop.setAttribute('role','toolbar');pop.setAttribute('aria-label','Grifar seleção');document.body.appendChild(pop);
 function hlBtn(c,host,fn){var b=document.createElement('button');b.type='button';b.className='sw';b.style.background=c;b.dataset.c=c;b.setAttribute('aria-label','Grifo '+c);b.onmousedown=function(e){e.preventDefault()};b.onclick=function(){fn(c)};host.appendChild(b)}
-HLC.forEach(function(c){hlBtn(c,hsw,function(c){S.hl=c;paintSw()});hlBtn(c,pop,function(c){S.hl=c;grifar(c);paintSw()})});
+HLC.forEach(function(c){hlBtn(c,hsw,function(c){S.hl=c;paintSw()});hlBtn(c,pop,function(c){S.hl=c;if(pop.dataset.mode==='card')cardHl(c);else grifar(c);paintSw()})});
+var nohl=document.createElement('button');nohl.type='button';nohl.className='sw nohl';nohl.textContent='✕';nohl.title='Tirar o grifo';nohl.setAttribute('aria-label','Tirar o grifo');nohl.onmousedown=function(e){e.preventDefault()};nohl.onclick=function(){cardHl(null)};pop.appendChild(nohl);
 function hidePop(){pop.style.display='none'}
 /* grifa o texto selecionado: um retângulo por linha, na cor escolhida */
 function grifar(color){
@@ -333,6 +337,12 @@ document.addEventListener('mouseup',function(e){
     var sel=window.getSelection();
     if(!sel||sel.isCollapsed||!sel.rangeCount){hidePop();return}
     var rg=sel.getRangeAt(0),n=rg.commonAncestorContainer;n=n.nodeType===1?n:n.parentNode;
+    if(n&&n.closest&&n.closest('.ncard .nb')){
+      pop.dataset.mode='card';pop.style.display='flex';var cr=rg.getBoundingClientRect();
+      pop.style.left=Math.max(8,Math.min(innerWidth-pop.offsetWidth-8,cr.left+cr.width/2-pop.offsetWidth/2))+'px';
+      pop.style.top=Math.max(8,cr.top-pop.offsetHeight-8)+'px';return;
+    }
+    pop.dataset.mode='';
     var inTl=n&&(n.closest&&n.closest('.textLayer')||(n.querySelector&&n.querySelector('.textLayer')));
     if(!inTl){hidePop();return}
     if(S.tool==='hl'){grifar(S.hl);return}
@@ -432,7 +442,7 @@ function syncNotes(el,p){
       mk('A−','Diminuir a letra',function(){cardFont(-1,a,s)});
       mk('A+','Aumentar a letra',function(){cardFont(1,a,s)});
       mk('✕','Fechar',function(){a.open=false;redrawAll()});
-      var bd=document.createElement('div');bd.className='nb';bd.tabIndex=-1;bd.style.outline='none';bd.addEventListener('keydown',function(e){if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='a'){e.preventDefault();e.stopPropagation();var r=document.createRange();r.selectNodeContents(bd);var g=window.getSelection();g.removeAllRanges();g.addRange(r)}});bd.textContent=a.s;bd.style.fontSize=(a.cfs||Math.max(13,a.size*s))+'px';
+      var bd=document.createElement('div');bd.className='nb';bd.tabIndex=-1;bd.style.outline='none';bd.addEventListener('keydown',function(e){if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='a'){e.preventDefault();e.stopPropagation();var r=document.createRange();r.selectNodeContents(bd);var g=window.getSelection();g.removeAllRanges();g.addRange(r)}});bd._a=a;paintBody(bd,a);bd.style.fontSize=(a.cfs||Math.max(13,a.size*s))+'px';
       bd0.appendChild(hd);bd0.appendChild(bd);c.appendChild(bd0);
       /* geometria: guarda posição e tamanho em unidades do PDF, relativas ao botão */
       function saveGeom(){
@@ -472,6 +482,36 @@ function syncNotes(el,p){
     }
   });
 }
+/* texto do cartão com trechos grifados (a.hls = [{s,e,c}] em posições do texto) */
+function paintBody(bd,a){
+  bd.textContent='';var t=a.s||'',pos=0;
+  (a.hls||[]).forEach(function(h){
+    if(h.s>pos)bd.appendChild(document.createTextNode(t.slice(pos,h.s)));
+    var m=document.createElement('span');m.className='hlt';m.style.background=h.c;m.textContent=t.slice(h.s,h.e);bd.appendChild(m);pos=h.e;
+  });
+  if(pos<t.length)bd.appendChild(document.createTextNode(t.slice(pos)));
+}
+function cardHl(color){
+  var sel=window.getSelection();if(!sel||sel.isCollapsed||!sel.rangeCount)return;
+  var rg=sel.getRangeAt(0),n=rg.commonAncestorContainer;n=n.nodeType===1?n:n.parentNode;
+  var bd=n&&n.closest&&n.closest('.ncard .nb');if(!bd||!bd._a)return;
+  var a=bd._a,pre=document.createRange();
+  pre.selectNodeContents(bd);pre.setEnd(rg.startContainer,rg.startOffset);var st=pre.toString().length;
+  pre.selectNodeContents(bd);pre.setEnd(rg.endContainer,rg.endOffset);var en=pre.toString().length;
+  if(en<=st)return;
+  pushUndo();
+  var out=[];
+  (a.hls||[]).forEach(function(h){
+    if(h.e<=st||h.s>=en){out.push(h);return}
+    if(h.s<st)out.push({s:h.s,e:st,c:h.c});
+    if(h.e>en)out.push({s:en,e:h.e,c:h.c});
+  });
+  if(color)out.push({s:st,e:en,c:color});
+  out.sort(function(x,y){return x.s-y.s});
+  a.hls=out.length?out:null;
+  var top=bd.scrollTop;paintBody(bd,a);bd.scrollTop=top;
+  sel.removeAllRanges();hidePop();
+}
 /* tamanho da letra do cartão aberto, sem fechar nem rolar de volta ao topo */
 function openHidden(){var r=null;S.pages.forEach(function(p){p.annots.forEach(function(a){if(a.open&&a.hide&&!r)r=a})});return r}
 function cardFont(dir,a,sc0){
@@ -480,7 +520,7 @@ function cardFont(dir,a,sc0){
   [].forEach.call(document.querySelectorAll('.ncard .nb'),function(n){n.style.fontSize=a.cfs+'px'});
 }
 document.addEventListener('pointerdown',function(e){
-  if(e.target.closest&&e.target.closest('.nbtn,.ncard,#szDn,#szUp'))return;
+  if(e.target.closest&&e.target.closest('.nbtn,.ncard,#szDn,#szUp,#hlpop'))return;
   var any=false;S.pages.forEach(function(p){p.annots.forEach(function(a){if(a.open){a.open=false;any=true}})});
   if(any)redrawAll();
 });
@@ -582,7 +622,7 @@ async function restoreBoxes(pdf,d){
     S.pages.forEach(function(p){
       if(p.d!==d)return;
       (data.p&&data.p[p.i]||[]).forEach(function(b){
-        p.annots.push({t:'text',x:b.x,y:b.y,s:b.s,size:b.size,color:b.color,rot:total(p),bw:b.bw,cu:b.cu,cfs:b.cfs,hide:true});n++;
+        p.annots.push({t:'text',x:b.x,y:b.y,s:b.s,size:b.size,color:b.color,rot:total(p),bw:b.bw,cu:b.cu,cfs:b.cfs,hls:b.h,hide:true});n++;
       });
     });
     return n;
@@ -922,7 +962,7 @@ function openEditor(el,p,ann,pt){
     if(save){
       if(ann){
         if(txt!==ann.s||total(p)!==ann.rot){pushUndo();
-          if(!txt)p.annots.splice(p.annots.indexOf(ann),1);else{ann.s=txt;ann.rot=total(p);if(!ann.bw)ann.bw=bw0}}
+          if(!txt)p.annots.splice(p.annots.indexOf(ann),1);else{ann.s=txt;ann.hls=null;ann.rot=total(p);if(!ann.bw)ann.bw=bw0}}
       }else if(txt){
         pushUndo();p.annots.push({t:'text',x:pt[0],y:pt[1],s:txt,size:size,color:color,rot:total(p),bw:bw0});
       }
@@ -1183,7 +1223,7 @@ async function build(){
         var nref=out.context.register(out.context.obj({Type:'Annot',Subtype:'Text',Rect:[a.x,top-18,a.x+18,top],
           Contents:L.PDFHexString.fromText(a.s),T:L.PDFHexString.fromText('Nota'),Name:'Note',EdBox:true,C:[cn[0]/255,cn[1]/255,cn[2]/255],F:4,Open:false}));
         page.node.addAnnot(nref);
-        (boxMap[pidx]=boxMap[pidx]||[]).push({x:a.x,y:a.y,s:a.s,size:a.size,color:a.color,bw:a.bw,cu:a.cu,cfs:a.cfs});boxN++;
+        (boxMap[pidx]=boxMap[pidx]||[]).push({x:a.x,y:a.y,s:a.s,size:a.size,color:a.color,bw:a.bw,cu:a.cu,cfs:a.cfs,h:a.hls});boxN++;
       }else if(a.t==='text'){
         var th=a.rot*Math.PI/180,lh=a.size*1.2;
         lines(a).forEach(function(ln,i){
