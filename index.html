@@ -56,6 +56,9 @@ select{font:inherit;background:var(--panel2);color:var(--fg);border:1px solid va
 .textLayer ::selection{background:rgba(36,87,214,.35);color:transparent}
 #pgn{width:48px;font:inherit;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 6px;text-align:center}
 main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
+.noside main{grid-template-columns:1fr}
+.noside #side{display:none}
+#btnSide[aria-pressed=false]{opacity:.65}
 #side{overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:12px 10px}
 #thumbs{display:flex;flex-direction:column;gap:12px;align-items:center}
 .thumb{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;padding:4px;border-radius:6px;border:2px solid transparent}
@@ -165,6 +168,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
     </div>
     <div class="sep"></div>
     <div class="grp pg">
+      <button id="btnSide" class="icon" type="button" title="Ocultar ou mostrar as miniaturas das páginas (M)" aria-label="Ocultar ou mostrar as miniaturas" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM9.5 5v14"/></svg></button>
       <button id="zOut" class="icon" type="button" aria-label="Reduzir zoom">−</button>
       <span id="zv" class="lbl" style="min-width:42px;text-align:center">100%</span>
       <button id="zIn" class="icon" type="button" aria-label="Aumentar zoom">+</button>
@@ -281,6 +285,14 @@ async function deletePdfAnnots(p,list){
   }catch(err){toast('Não consegui apagar essa anotação.');console.error(err)}
   busyDel=false;
 }
+/* mostrar/ocultar a coluna de miniaturas (lembra a escolha) */
+function setSide(on){
+  document.documentElement.classList.toggle('noside',!on);
+  $('#btnSide').setAttribute('aria-pressed',on?'true':'false');
+  try{localStorage.setItem('pdfside',on?'1':'0')}catch(e){}
+}
+$('#btnSide').onclick=function(){setSide(document.documentElement.classList.contains('noside'))};
+try{if(localStorage.getItem('pdfside')==='0')setSide(false)}catch(e){}
 var sw=$('#swatches');
 COLORS.forEach(function(c){
   var b=document.createElement('button');b.type='button';b.className='sw';b.style.background=c;b.dataset.c=c;b.setAttribute('aria-label','Cor '+c);
@@ -1266,6 +1278,7 @@ document.addEventListener('keydown',function(e){
     if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();removeSel();return}
     if(e.key==='Escape'){S.sel=null;redrawAll();return}
   }
+  if(e.key.toLowerCase()==='m'){$('#btnSide').click();return}
   if(e.key==='+'||e.key==='='){stepSize(1);return}
   if(e.key==='-'||e.key==='_'){stepSize(-1);return}
   var t=TOOLS.find(function(t){return t[3].toLowerCase()===e.key.toLowerCase()});

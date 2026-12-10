@@ -10,6 +10,7 @@ Um editor de PDF simples que roda inteiro no navegador. Nenhum arquivo é enviad
 - **Texto escondido**: com a ferramenta *Texto*, clique numa caixa e use **Esconder em botão**. A caixa vira um botãozinho na página; clicar nele abre o texto para ler, e clicar de novo fecha. **Mostrar texto** desfaz. Ao salvar, o texto escondido vira uma nota do PDF (ícone de balão nos leitores de PDF) e não fica escrito na página. O app também grava dentro do arquivo a posição, o tamanho da caixa e o texto: ao reabrir o PDF neste app, o botão volta no mesmo lugar, com a mesma caixa, e continua editável. Em outros leitores aparece só a nota.
 - **Marcar**: caneta, retângulo, tarja branca e borracha.
 - **Apagar do PDF**: remove de verdade as anotações que já vêm no arquivo (comentários, realces, notas, carimbos, texto livre).
+- **Miniaturas**: o botão ao lado do zoom (ou a tecla M) esconde e mostra a coluna de páginas; o app lembra a escolha.
 - **Páginas**: girar, reordenar (também arrastando as miniaturas), excluir e juntar outro PDF.
 - **Desfazer / refazer** (⌘Z / ⇧⌘Z), zoom, ir para a página, e lembra onde você parou em cada documento.
 
