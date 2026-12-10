@@ -429,8 +429,8 @@ function syncNotes(el,p){
       var bd0=document.createElement('div');bd0.className='nbd';
       var hd=document.createElement('div');hd.className='nh';hd.title='Arraste para mover a caixa';
       function mk(txt,title,fn){var bt=document.createElement('button');bt.type='button';bt.textContent=txt;bt.title=title;bt.onclick=function(e){e.stopPropagation();fn()};bt.addEventListener('pointerdown',function(e){e.stopPropagation()});hd.appendChild(bt)}
-      mk('A−','Diminuir a letra',function(){a.cfs=Math.max(9,(a.cfs||Math.max(13,a.size*s))-1);redrawAll()});
-      mk('A+','Aumentar a letra',function(){a.cfs=Math.min(40,(a.cfs||Math.max(13,a.size*s))+1);redrawAll()});
+      mk('A−','Diminuir a letra',function(){cardFont(-1,a,s)});
+      mk('A+','Aumentar a letra',function(){cardFont(1,a,s)});
       mk('✕','Fechar',function(){a.open=false;redrawAll()});
       var bd=document.createElement('div');bd.className='nb';bd.tabIndex=-1;bd.style.outline='none';bd.addEventListener('keydown',function(e){if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='a'){e.preventDefault();e.stopPropagation();var r=document.createRange();r.selectNodeContents(bd);var g=window.getSelection();g.removeAllRanges();g.addRange(r)}});bd.textContent=a.s;bd.style.fontSize=(a.cfs||Math.max(13,a.size*s))+'px';
       bd0.appendChild(hd);bd0.appendChild(bd);c.appendChild(bd0);
@@ -472,14 +472,22 @@ function syncNotes(el,p){
     }
   });
 }
+/* tamanho da letra do cartão aberto, sem fechar nem rolar de volta ao topo */
+function openHidden(){var r=null;S.pages.forEach(function(p){p.annots.forEach(function(a){if(a.open&&a.hide&&!r)r=a})});return r}
+function cardFont(dir,a,sc0){
+  var cur=a.cfs||Math.max(13,a.size*(sc0||sc()));
+  a.cfs=Math.max(9,Math.min(80,Math.round(cur+dir*2)));
+  [].forEach.call(document.querySelectorAll('.ncard .nb'),function(n){n.style.fontSize=a.cfs+'px'});
+}
 document.addEventListener('pointerdown',function(e){
-  if(e.target.closest&&e.target.closest('.nbtn,.ncard'))return;
+  if(e.target.closest&&e.target.closest('.nbtn,.ncard,#szDn,#szUp'))return;
   var any=false;S.pages.forEach(function(p){p.annots.forEach(function(a){if(a.open){a.open=false;any=true}})});
   if(any)redrawAll();
 });
 $('#fsize').onchange=function(e){S.size=+e.target.value;if(S.sel){pushUndo();S.sel.size=S.size;redrawAll()}};
 var STEPS=[6,8,10,12,14,16,18,24,30,36,48,72,96];
 function stepSize(dir){
+  var oh=openHidden();if(oh){cardFont(dir,oh);return}
   var cur=S.sel?S.sel.size:S.size,v=cur;
   if(dir>0){v=STEPS.find(function(x){return x>cur+.01})||STEPS[STEPS.length-1]}
   else{v=STEPS.slice().reverse().find(function(x){return x<cur-.01})||STEPS[0]}
