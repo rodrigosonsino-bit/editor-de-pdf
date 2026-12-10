@@ -432,7 +432,7 @@ function syncNotes(el,p){
       mk('A−','Diminuir a letra',function(){a.cfs=Math.max(9,(a.cfs||Math.max(13,a.size*s))-1);redrawAll()});
       mk('A+','Aumentar a letra',function(){a.cfs=Math.min(40,(a.cfs||Math.max(13,a.size*s))+1);redrawAll()});
       mk('✕','Fechar',function(){a.open=false;redrawAll()});
-      var bd=document.createElement('div');bd.className='nb';bd.textContent=a.s;bd.style.fontSize=(a.cfs||Math.max(13,a.size*s))+'px';
+      var bd=document.createElement('div');bd.className='nb';bd.tabIndex=-1;bd.style.outline='none';bd.addEventListener('keydown',function(e){if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='a'){e.preventDefault();e.stopPropagation();var r=document.createRange();r.selectNodeContents(bd);var g=window.getSelection();g.removeAllRanges();g.addRange(r)}});bd.textContent=a.s;bd.style.fontSize=(a.cfs||Math.max(13,a.size*s))+'px';
       bd0.appendChild(hd);bd0.appendChild(bd);c.appendChild(bd0);
       /* geometria: guarda posição e tamanho em unidades do PDF, relativas ao botão */
       function saveGeom(){
@@ -924,6 +924,7 @@ function openEditor(el,p,ann,pt){
   ta.addEventListener('input',fit);
   ta.addEventListener('keydown',function(e){
     e.stopPropagation();
+    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='a'){e.preventDefault();ta.select();return}
     if(e.key==='Escape'){finish(false)}
     else if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();finish(true)}
   });
