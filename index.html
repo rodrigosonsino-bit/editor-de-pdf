@@ -90,6 +90,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
 .ncard .rz[data-d=sw]{left:-10px;bottom:-8px;cursor:nesw-resize}.ncard .rz[data-d=se]{right:-8px;bottom:-8px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 55%,#2457d6 55%,#2457d6 62%,transparent 62%,transparent 72%,#2457d6 72%,#2457d6 79%,transparent 79%)}
 .ncard .nh{cursor:move}
 .ncard .nh{flex:none;display:flex;gap:4px;align-items:center;justify-content:flex-end;padding:3px 6px;background:#f1eedd;border-bottom:1px solid #d6d3c4;font:12px/1 system-ui,sans-serif;color:#555}
+.ncard .nh button.on{background:#2457d6;border-color:#2457d6;color:#fff}
 .ncard .nh button{min-width:26px;height:22px;padding:0 6px;border:1px solid #cfcab2;border-radius:4px;background:#fff;color:#222;font:600 12px/1 system-ui,sans-serif;cursor:pointer}
 .ncard .nb{flex:1 1 auto;min-height:0;overflow:auto;padding:8px 10px;white-space:pre-wrap;word-break:break-word;font-family:'EditorFont',Helvetica,Arial,sans-serif;line-height:1.35;user-select:text;cursor:text}
 [data-tool="erase"] .nbtn,[data-tool="erase"] .ncard{pointer-events:none}
@@ -439,7 +440,10 @@ function syncNotes(el,p){
       if(h)c.style.height=h+'px';else c.style.maxHeight=Math.max(120,Math.min(520,v.height-16,Math.round($('#scroll').clientHeight*.7)))+'px';
       var bd0=document.createElement('div');bd0.className='nbd';
       var hd=document.createElement('div');hd.className='nh';hd.title='Arraste para mover a caixa';
-      function mk(txt,title,fn){var bt=document.createElement('button');bt.type='button';bt.textContent=txt;bt.title=title;bt.onclick=function(e){e.stopPropagation();fn()};bt.addEventListener('pointerdown',function(e){e.stopPropagation()});hd.appendChild(bt)}
+      function mk(txt,title,fn){var bt=document.createElement('button');bt.type='button';bt.textContent=txt;bt.title=title;bt.onclick=function(e){e.stopPropagation();fn()};bt.addEventListener('pointerdown',function(e){e.stopPropagation()});hd.appendChild(bt);return bt}
+      function tbtn(txt,t,title){var bt=mk(txt,title,function(){var o=cardEl&&cardEl.querySelector('.nb'),top=o?o.scrollTop:0;setTool(t);var n2=document.querySelector('.ncard .nb');if(n2)n2.scrollTop=top});bt.dataset.t=t;if(S.tool===t)bt.className='on';return bt}
+      tbtn('Ler','read','Ferramenta Ler (V)');tbtn('Texto','text','Ferramenta Texto (T)');
+      var spc=document.createElement('span');spc.style.flex='1';hd.appendChild(spc);
       mk('A−','Diminuir a letra',function(){cardFont(-1,a,s)});
       mk('A+','Aumentar a letra',function(){cardFont(1,a,s)});
       mk('✕','Fechar',function(){a.open=false;redrawAll()});
@@ -521,7 +525,7 @@ function cardFont(dir,a,sc0){
   [].forEach.call(document.querySelectorAll('.ncard .nb'),function(n){n.style.fontSize=a.cfs+'px'});
 }
 document.addEventListener('pointerdown',function(e){
-  if(e.target.closest&&e.target.closest('.nbtn,.ncard,#szDn,#szUp,#hlpop'))return;
+  if(e.target.closest&&e.target.closest('.nbtn,.ncard,#hlpop,header,#bar'))return;
   var any=false;S.pages.forEach(function(p){p.annots.forEach(function(a){if(a.open){a.open=false;any=true}})});
   if(any)redrawAll();
 });

@@ -1,6 +1,6 @@
 // Service worker: deixa o app abrir sem internet depois da primeira visita.
 // Troque o número da versão ao publicar mudanças nos arquivos em cache.
-var CACHE = 'editor-de-pdf-v14';
+var CACHE = 'editor-de-pdf-v15';
 var FILES = [
   './', 'index.html', 'manifest.webmanifest',
   'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/pdf-lib.min.js', 'lib/fontkit.umd.min.js',
