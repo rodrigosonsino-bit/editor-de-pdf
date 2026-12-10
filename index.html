@@ -67,6 +67,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
 #pages{display:flex;flex-direction:column;align-items:center;gap:16px;padding:24px max(16px,env(safe-area-inset-left,0px)) 48px max(16px,env(safe-area-inset-right,0px));min-width:min-content}
 .page{position:relative;background:#fff;box-shadow:var(--shadow);flex:none}
 .page canvas{position:absolute;left:0;top:0;display:block}
+.page canvas.hlc{mix-blend-mode:multiply;pointer-events:none}
 .page textarea{position:absolute;margin:0;padding:0;border:1px dashed var(--accent);background:rgba(255,255,255,.85);resize:none;overflow:hidden;font-family:'EditorFont',Helvetica,Arial,sans-serif;line-height:1.2;outline:none;min-width:100px;white-space:pre}
 #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px}
 #drop{max-width:440px;width:100%;border:2px dashed var(--muted);border-radius:12px;padding:36px 24px;text-align:center;background:var(--panel);display:flex;flex-direction:column;gap:12px;align-items:center}
@@ -452,7 +453,8 @@ function buildAll(){
     el.style.width=v.width+'px';el.style.height=v.height+'px';
     var base=document.createElement('canvas'),ov=document.createElement('canvas');ov.className='ov';
     var tl=document.createElement('div');tl.className='textLayer';
-    el.appendChild(base);el.appendChild(ov);el.appendChild(tl);el.base=base;el.ov=ov;el.tl=tl;el._v=v;
+    var hc=document.createElement('canvas');hc.className='hlc';
+    el.appendChild(base);el.appendChild(hc);el.appendChild(ov);el.appendChild(tl);el.base=base;el.hc=hc;el.ov=ov;el.tl=tl;el._v=v;
     ov.style.cursor=curFor(S.tool);
     bindOv(el);host.appendChild(el);els.push(el);io.observe(el);
     el.addEventListener('pointermove',function(e){var r=el.ov.getBoundingClientRect();S.ptr={n:+el.dataset.n,pt:el._v.convertToPdfPoint(e.clientX-r.left,e.clientY-r.top)}});
@@ -475,7 +477,7 @@ async function renderPage(el){
   var tok=epoch;el._busy=true;
   var n=+el.dataset.n,p=S.pages[n];if(!p)return;
   var dpr=window.devicePixelRatio||1,v=el._v;
-  [el.base,el.ov].forEach(function(c){c.width=Math.round(v.width*dpr);c.height=Math.round(v.height*dpr);c.style.width=v.width+'px';c.style.height=v.height+'px'});
+  [el.base,el.hc,el.ov].forEach(function(c){c.width=Math.round(v.width*dpr);c.height=Math.round(v.height*dpr);c.style.width=v.width+'px';c.style.height=v.height+'px'});
   var ctx=el.base.getContext('2d');
   try{
     el._task=proxy(p).render({canvasContext:ctx,viewport:v,transform:dpr!==1?[dpr,0,0,dpr,0,0]:null});
@@ -512,7 +514,7 @@ function drawAnnot(ctx,a,el,p){
   }else if(a.t==='hl'||a.t==='rect'||a.t==='white'){
     A=v.convertToViewportPoint(a.a[0],a.a[1]);B=v.convertToViewportPoint(a.b[0],a.b[1]);
     var x=Math.min(A[0],B[0]),y=Math.min(A[1],B[1]),w=Math.abs(A[0]-B[0]),h=Math.abs(A[1]-B[1]);
-    if(a.t==='hl'){ctx.save();ctx.globalAlpha=.4;ctx.fillStyle=a.color||HL;ctx.fillRect(x,y,w,h);ctx.restore()}
+    if(a.t==='hl'){ctx.fillStyle=a.color||HL;ctx.fillRect(x,y,w,h)}
     else if(a.t==='white'){ctx.fillStyle='#fff';ctx.fillRect(x,y,w,h)}
     else{ctx.strokeStyle=a.color;ctx.lineWidth=a.w*s;ctx.strokeRect(x,y,w,h)}
   }else if(a.t==='pen'){
@@ -526,9 +528,11 @@ function drawOverlay(el){
   var n=+el.dataset.n,p=S.pages[n];if(!p||!el._done)return;
   var dpr=window.devicePixelRatio||1,ctx=el.ov.getContext('2d');
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,el._v.width,el._v.height);
+  /* grifos ficam numa camada com multiply: a cor tinge o fundo e o texto continua por cima, nítido */
+  var hctx=el.hc.getContext('2d');hctx.setTransform(dpr,0,0,dpr,0,0);hctx.clearRect(0,0,el._v.width,el._v.height);
   drawHits(ctx,el,p);
-  p.annots.forEach(function(a){if(!a.hidden)drawAnnot(ctx,a,el,p)});
-  if(draft&&draft.n===n)drawAnnot(ctx,draft.a,el,p);
+  p.annots.forEach(function(a){if(!a.hidden)drawAnnot(a.t==='hl'?hctx:ctx,a,el,p)});
+  if(draft&&draft.n===n)drawAnnot(draft.a.t==='hl'?hctx:ctx,draft.a,el,p);
   if(S.tool==='text'&&S.sel&&!S.sel.hidden&&p.annots.indexOf(S.sel)>=0){
     var f=selFrame(S.sel,el,p);
     ctx.save();ctx.translate(f.A[0],f.A[1]);ctx.rotate(f.d);
@@ -929,7 +933,7 @@ async function build(){
         });
       }else if(a.t==='hl'||a.t==='white'||a.t==='rect'){
         var x=Math.min(a.a[0],a.b[0]),y=Math.min(a.a[1],a.b[1]),w=Math.abs(a.a[0]-a.b[0]),h=Math.abs(a.a[1]-a.b[1]);
-        if(a.t==='hl'){var hc=rgb(a.color||HL);page.drawRectangle({x:x,y:y,width:w,height:h,color:L.rgb(hc[0]/255,hc[1]/255,hc[2]/255),opacity:.4})}
+        if(a.t==='hl'){var hc=rgb(a.color||HL);page.drawRectangle({x:x,y:y,width:w,height:h,color:L.rgb(hc[0]/255,hc[1]/255,hc[2]/255),blendMode:L.BlendMode.Multiply})}
         else if(a.t==='white')page.drawRectangle({x:x,y:y,width:w,height:h,color:L.rgb(1,1,1)});
         else page.drawRectangle({x:x,y:y,width:w,height:h,borderColor:col,borderWidth:a.w});
       }else if(a.t==='pen'){
