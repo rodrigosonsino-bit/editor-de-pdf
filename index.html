@@ -447,7 +447,7 @@ function syncNotes(el,p){
       mk('A−','Diminuir a letra',function(){cardFont(-1,a,s)});
       mk('A+','Aumentar a letra',function(){cardFont(1,a,s)});
       mk('✕','Fechar',function(){a.open=false;redrawAll()});
-      var bd=document.createElement('div');bd.className='nb';bd.tabIndex=-1;bd.style.outline='none';bd.addEventListener('keydown',function(e){if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='a'){e.preventDefault();e.stopPropagation();var r=document.createRange();r.selectNodeContents(bd);var g=window.getSelection();g.removeAllRanges();g.addRange(r)}});bd._a=a;paintBody(bd,a);bd.style.fontSize=(a.cfs||Math.max(13,a.size*s))+'px';
+      var bd=document.createElement('div');bd.className='nb';bd.tabIndex=-1;bd.style.outline='none';makeEditable(bd,a);bd._a=a;paintBody(bd,a);bd.style.fontSize=(a.cfs||Math.max(13,a.size*s))+'px';
       bd0.appendChild(hd);bd0.appendChild(bd);c.appendChild(bd0);
       /* geometria: guarda posição e tamanho em unidades do PDF, relativas ao botão */
       function saveGeom(){
@@ -485,6 +485,55 @@ function syncNotes(el,p){
       c.addEventListener('pointerdown',function(e){e.stopPropagation()});
       cardEl=c;el.appendChild(c);el._nb.push(c);
     }
+  });
+}
+/* edição do texto dentro do cartão, a qualquer momento; os grifos acompanham o texto */
+function shiftHls(hls,old,nw){
+  if(!hls||!hls.length)return hls;
+  var p=0,m=Math.min(old.length,nw.length);while(p<m&&old.charCodeAt(p)===nw.charCodeAt(p))p++;
+  var q=0;while(q<m-p&&old.charCodeAt(old.length-1-q)===nw.charCodeAt(nw.length-1-q))q++;
+  var oe=old.length-q,delta=nw.length-old.length,out=[];
+  hls.forEach(function(h){
+    if(h.e<=p){out.push(h);return}
+    if(h.s>=oe){out.push({s:h.s+delta,e:h.e+delta,c:h.c});return}
+    if(h.s<p&&h.e>oe){out.push({s:h.s,e:h.e+delta,c:h.c});return}
+    if(h.s<p)out.push({s:h.s,e:p,c:h.c});
+    if(h.e>oe)out.push({s:oe+delta,e:h.e+delta,c:h.c});
+  });
+  return out.filter(function(h){return h.e>h.s&&h.e<=nw.length}).sort(function(x,y){return x.s-y.s});
+}
+function caretOffset(bd){var g=window.getSelection();if(!g.rangeCount||!bd.contains(g.anchorNode))return null;var r=document.createRange();r.selectNodeContents(bd);r.setEnd(g.anchorNode,g.anchorOffset);return r.toString().length}
+function setCaret(bd,off){
+  var w=document.createTreeWalker(bd,NodeFilter.SHOW_TEXT),n,pos=0,r=document.createRange();
+  while(n=w.nextNode()){var L=n.nodeValue.length;if(off<=pos+L){r.setStart(n,off-pos);r.collapse(true);var g=window.getSelection();g.removeAllRanges();g.addRange(r);return}pos+=L}
+  r.selectNodeContents(bd);r.collapse(false);var g2=window.getSelection();g2.removeAllRanges();g2.addRange(r);
+}
+function makeEditable(bd,a){
+  bd.contentEditable='plaintext-only';if(bd.contentEditable!=='plaintext-only')bd.contentEditable='true';
+  bd.spellcheck=false;
+  var comp=false,undone=false;
+  function sync(){
+    var nw=bd.textContent;if(nw===(a.s||''))return;
+    a.hls=shiftHls(a.hls,a.s||'',nw);if(a.hls&&!a.hls.length)a.hls=null;
+    a.s=nw;S.dirty=true;
+    var off=caretOffset(bd),top=bd.scrollTop;paintBody(bd,a);bd.scrollTop=top;
+    if(off!=null)setCaret(bd,off);
+  }
+  bd.addEventListener('beforeinput',function(){if(!undone){undone=true;pushUndo()}});
+  bd.addEventListener('compositionstart',function(){comp=true});
+  bd.addEventListener('compositionend',function(){comp=false;sync()});
+  bd.addEventListener('input',function(){if(!comp)sync()});
+  bd.addEventListener('blur',function(){undone=false});
+  bd.addEventListener('paste',function(e){
+    e.preventDefault();e.stopPropagation();
+    var t=((e.clipboardData&&e.clipboardData.getData('text/plain'))||'').replace(/\r\n?/g,'\n');
+    if(t)document.execCommand('insertText',false,t);
+  });
+  bd.addEventListener('keydown',function(e){
+    var mod=e.metaKey||e.ctrlKey,k=e.key.toLowerCase();
+    if(mod&&k==='a'){e.preventDefault();e.stopPropagation();var r=document.createRange();r.selectNodeContents(bd);var g=window.getSelection();g.removeAllRanges();g.addRange(r);return}
+    if(mod&&k==='z'){e.preventDefault();e.stopPropagation();e.shiftKey?redo():undo();return}
+    if(!mod)e.stopPropagation();
   });
 }
 /* texto do cartão com trechos grifados (a.hls = [{s,e,c}] em posições do texto) */
@@ -1326,7 +1375,7 @@ $('#btnSaveAs').onclick=function(){doSave(true)};
 
 /* ---------- atalhos ---------- */
 document.addEventListener('keydown',function(e){
-  var typing=/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||''));
+  var typing=/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||''))||!!(e.target.closest&&e.target.closest('.nb'));
   var mod=e.metaKey||e.ctrlKey;
   if(mod&&e.key.toLowerCase()==='z'&&!typing){e.preventDefault();e.shiftKey?redo():undo();return}
   if(mod&&e.key.toLowerCase()==='s'){e.preventDefault();doSave(e.shiftKey);return}
@@ -1354,7 +1403,7 @@ document.addEventListener('keydown',function(e){
 });
 
 /* ---------- copiar e colar caixas de texto (ferramenta Texto) ---------- */
-function typingNow(){var t=document.activeElement&&document.activeElement.tagName;return /INPUT|TEXTAREA|SELECT/.test(t||'')}
+function typingNow(){var ae=document.activeElement,t=ae&&ae.tagName;return /INPUT|TEXTAREA|SELECT/.test(t||'')||!!(ae&&ae.classList&&ae.classList.contains('nb'))}
 document.addEventListener('copy',function(e){
   if(S.tool!=='text'||!S.sel||typingNow())return;
   e.preventDefault();
