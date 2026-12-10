@@ -6,7 +6,8 @@ Um editor de PDF simples que roda inteiro no navegador. Nenhum arquivo é enviad
 
 - **Ler e buscar**: seleciona e copia texto do PDF; busca no documento inteiro (⌘F / Ctrl+F). A busca ignora maiúsculas, acentos e espíritos do grego, e trata σ e ς como a mesma letra.
 - **Escrever**: caixas de texto com tamanho, cor, mover, redimensionar, copiar e colar (⌘C / ⌘V). O texto adicionado usa a fonte Noto Sans, então letras gregas, cirílicas e acentuadas saem corretas no PDF salvo.
-- **Marcar**: realçar, caneta, retângulo, tarja branca e borracha.
+- **Grifar**: selecione uma palavra ou frase e escolha a cor (amarelo, verde, rosa, azul, laranja ou roxo) no balão que aparece. Com a ferramenta *Realçar*, a seleção já é grifada na cor escolhida.
+- **Marcar**: caneta, retângulo, tarja branca e borracha.
 - **Apagar do PDF**: remove de verdade as anotações que já vêm no arquivo (comentários, realces, notas, carimbos, texto livre).
 - **Páginas**: girar, reordenar (também arrastando as miniaturas), excluir e juntar outro PDF.
 - **Desfazer / refazer** (⌘Z / ⇧⌘Z), zoom, ir para a página, e lembra onde você parou em cada documento.

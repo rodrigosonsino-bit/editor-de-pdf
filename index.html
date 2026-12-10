@@ -49,7 +49,10 @@ select{font:inherit;background:var(--panel2);color:var(--fg);border:1px solid va
 #qc{min-width:64px;font-variant-numeric:tabular-nums}
 .textLayer{position:absolute;inset:0;overflow:hidden;pointer-events:none;line-height:1;z-index:1}
 .textLayer span{position:absolute;white-space:pre;color:transparent;transform-origin:0 0;cursor:text;font-family:'EditorFont',Helvetica,Arial,sans-serif}
-[data-tool="read"] .textLayer{pointer-events:auto}
+[data-tool="read"] .textLayer,[data-tool="hl"] .textLayer{pointer-events:auto}
+#hlsw{display:none}[data-tool="hl"] #hlsw{display:flex}
+#hlpop{position:fixed;z-index:30;display:none;gap:6px;align-items:center;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+#hlpop .sw{cursor:pointer}
 .textLayer ::selection{background:rgba(36,87,214,.35);color:transparent}
 #pgn{width:48px;font:inherit;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 6px;text-align:center}
 main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
@@ -109,6 +112,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
     <div class="sep"></div>
     <div class="grp" id="style">
       <span class="lbl">Cor</span><span id="swatches" class="grp"></span>
+      <span id="hlsw" class="grp"><span class="lbl">Grifo</span><span id="hlswatches" class="grp"></span></span>
       <span class="lbl">Texto</span>
       <select id="fsize" aria-label="Tamanho do texto"><option>10</option><option>12</option><option selected>14</option><option>18</option><option>24</option><option>36</option></select>
       <button id="szDn" class="icon" type="button" title="Diminuir texto (-)" aria-label="Diminuir texto">A−</button>
@@ -172,8 +176,9 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:148px 1fr}
 var $=function(s){return document.querySelector(s)};
 var SC=4/3;
 var COLORS=['#111827','#d9262c','#1c63e0','#14854a','#e8590c'];
-var HL='#ffd43b';
-var S={docs:[],pages:[],tool:'read',zoom:1,cur:0,color:COLORS[1],size:14,pw:2,undo:[],redo:[],dirty:false,name:'documento.pdf'};
+var HLC=['#ffd43b','#69db7c','#ff8fab','#74c0fc','#ffa94d','#b197fc'];
+var HL=HLC[0];
+var S={docs:[],pages:[],tool:'read',zoom:1,cur:0,color:COLORS[1],hl:HLC[0],size:14,pw:2,undo:[],redo:[],dirty:false,name:'documento.pdf'};
 var draft=null, epoch=0, io=null, tio=null, els=[], editing=false, armed=false;
 var Q={q:'',hits:[],idx:-1,tok:0,sig:null};
 
@@ -259,7 +264,53 @@ COLORS.forEach(function(c){
   var b=document.createElement('button');b.type='button';b.className='sw';b.style.background=c;b.dataset.c=c;b.setAttribute('aria-label','Cor '+c);
   b.onclick=function(){S.color=c;paintSw()};sw.appendChild(b);
 });
-function paintSw(){sw.querySelectorAll('.sw').forEach(function(b){b.classList.toggle('on',b.dataset.c===S.color)})}
+var hsw=$('#hlswatches'),pop=document.createElement('div');pop.id='hlpop';pop.setAttribute('role','toolbar');pop.setAttribute('aria-label','Grifar seleção');document.body.appendChild(pop);
+function hlBtn(c,host,fn){var b=document.createElement('button');b.type='button';b.className='sw';b.style.background=c;b.dataset.c=c;b.setAttribute('aria-label','Grifo '+c);b.onmousedown=function(e){e.preventDefault()};b.onclick=function(){fn(c)};host.appendChild(b)}
+HLC.forEach(function(c){hlBtn(c,hsw,function(c){S.hl=c;paintSw()});hlBtn(c,pop,function(c){S.hl=c;grifar(c);paintSw()})});
+function hidePop(){pop.style.display='none'}
+/* grifa o texto selecionado: um retângulo por linha, na cor escolhida */
+function grifar(color){
+  var sel=window.getSelection();if(!sel||sel.isCollapsed||!sel.rangeCount)return 0;
+  var rg=sel.getRangeAt(0),rects=rg.getClientRects(),made=0,did=false;
+  els.forEach(function(el){
+    var pr=el.getBoundingClientRect(),p=S.pages[+el.dataset.n],list=[];
+    for(var i=0;i<rects.length;i++){
+      var r=rects[i];
+      if(r.width<1.5||r.height<2)continue;
+      var cx=(r.left+r.right)/2,cy=(r.top+r.bottom)/2;
+      if(cx<pr.left||cx>pr.right||cy<pr.top||cy>pr.bottom)continue;
+      if(!el.tl.contains(rg.commonAncestorContainer)&&!rg.intersectsNode(el.tl))continue;
+      list.push(r);
+    }
+    if(!list.length)return;
+    if(!did){pushUndo();did=true}
+    list.forEach(function(r){
+      var A=el._v.convertToPdfPoint(r.left-pr.left,r.top-pr.top),B=el._v.convertToPdfPoint(r.right-pr.left,r.bottom-pr.top);
+      p.annots.push({t:'hl',a:A,b:B,color:color});made++;
+    });
+    drawOverlay(el);
+  });
+  if(made){sel.removeAllRanges();hidePop();syncBtns()}
+  return made;
+}
+document.addEventListener('mouseup',function(e){
+  if(pop.contains(e.target))return;
+  setTimeout(function(){
+    var sel=window.getSelection();
+    if(!sel||sel.isCollapsed||!sel.rangeCount){hidePop();return}
+    var rg=sel.getRangeAt(0),n=rg.commonAncestorContainer;n=n.nodeType===1?n:n.parentNode;
+    var inTl=n&&(n.closest&&n.closest('.textLayer')||(n.querySelector&&n.querySelector('.textLayer')));
+    if(!inTl){hidePop();return}
+    if(S.tool==='hl'){grifar(S.hl);return}
+    if(S.tool!=='read'){hidePop();return}
+    var r=rg.getBoundingClientRect();
+    pop.style.display='flex';
+    pop.style.left=Math.max(8,Math.min(innerWidth-pop.offsetWidth-8,r.left+r.width/2-pop.offsetWidth/2))+'px';
+    pop.style.top=Math.max(8,r.top-pop.offsetHeight-8)+'px';
+  },10);
+});
+document.addEventListener('mousedown',function(e){if(!pop.contains(e.target))hidePop()});
+function paintSw(){hsw.querySelectorAll('.sw').forEach(function(b){b.classList.toggle('on',b.dataset.c===S.hl)});sw.querySelectorAll('.sw').forEach(function(b){b.classList.toggle('on',b.dataset.c===S.color)})}
 function redrawAll(){els.forEach(drawOverlay)}
 $('#fsize').onchange=function(e){S.size=+e.target.value;if(S.sel){pushUndo();S.sel.size=S.size;redrawAll()}};
 var STEPS=[6,8,10,12,14,16,18,24,30,36,48,72,96];
@@ -461,7 +512,7 @@ function drawAnnot(ctx,a,el,p){
   }else if(a.t==='hl'||a.t==='rect'||a.t==='white'){
     A=v.convertToViewportPoint(a.a[0],a.a[1]);B=v.convertToViewportPoint(a.b[0],a.b[1]);
     var x=Math.min(A[0],B[0]),y=Math.min(A[1],B[1]),w=Math.abs(A[0]-B[0]),h=Math.abs(A[1]-B[1]);
-    if(a.t==='hl'){ctx.save();ctx.globalAlpha=.4;ctx.fillStyle=HL;ctx.fillRect(x,y,w,h);ctx.restore()}
+    if(a.t==='hl'){ctx.save();ctx.globalAlpha=.4;ctx.fillStyle=a.color||HL;ctx.fillRect(x,y,w,h);ctx.restore()}
     else if(a.t==='white'){ctx.fillStyle='#fff';ctx.fillRect(x,y,w,h)}
     else{ctx.strokeStyle=a.color;ctx.lineWidth=a.w*s;ctx.strokeRect(x,y,w,h)}
   }else if(a.t==='pen'){
@@ -573,7 +624,7 @@ function bindOv(el){
     }
     ov.setPointerCapture(e.pointerId);
     if(S.tool==='pen')draft={n:n,a:{t:'pen',pts:[pt],color:S.color,w:S.pw}};
-    else draft={n:n,a:{t:S.tool,a:pt,b:pt,color:S.color,w:S.pw}};
+    else draft={n:n,a:{t:S.tool,a:pt,b:pt,color:S.tool==='hl'?S.hl:S.color,w:S.pw}};
     drawOverlay(el);
   });
   ov.addEventListener('pointermove',function(e){
@@ -878,7 +929,7 @@ async function build(){
         });
       }else if(a.t==='hl'||a.t==='white'||a.t==='rect'){
         var x=Math.min(a.a[0],a.b[0]),y=Math.min(a.a[1],a.b[1]),w=Math.abs(a.a[0]-a.b[0]),h=Math.abs(a.a[1]-a.b[1]);
-        if(a.t==='hl'){var hc=rgb(HL);page.drawRectangle({x:x,y:y,width:w,height:h,color:L.rgb(hc[0]/255,hc[1]/255,hc[2]/255),opacity:.4})}
+        if(a.t==='hl'){var hc=rgb(a.color||HL);page.drawRectangle({x:x,y:y,width:w,height:h,color:L.rgb(hc[0]/255,hc[1]/255,hc[2]/255),opacity:.4})}
         else if(a.t==='white')page.drawRectangle({x:x,y:y,width:w,height:h,color:L.rgb(1,1,1)});
         else page.drawRectangle({x:x,y:y,width:w,height:h,borderColor:col,borderWidth:a.w});
       }else if(a.t==='pen'){
